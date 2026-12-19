@@ -16,9 +16,9 @@ const ibmMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BranchLedger AI: Konsolidasi Keuangan & Stok Multi-Cabang",
+  title: "BranchLedger. Konsolidasi Keuangan & Stok Multi-Cabang",
   description:
-    "Sistem orisinal konsolidasi laporan tulisan tangan cabang UMKM ke pembukuan pusat, validasi silang stok vs kas, dan restock otomatis berbasis Human-in-the-Loop.",
+    "Konsolidasi laporan tulisan tangan cabang UMKM ke pembukuan pusat, validasi silang stok vs kas, dan restock otomatis dengan kendali pemilik.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -27,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="id"
       className={`${plusJakarta.variable} ${ibmMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#F5F3EE] text-[#14191F]">
+      <body className="min-h-full flex flex-col bg-[#ECEEF2] text-[#181A1A]">
         <Navbar />
         <main className="flex-1">{children}</main>
       </body>

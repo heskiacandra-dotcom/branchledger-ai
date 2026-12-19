@@ -1,18 +1,20 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Activity,
   AlertOctagon,
   AlertTriangle,
+  Calendar,
   CheckCircle2,
   Copy,
-  FileSpreadsheet,
   FileText,
   Loader2,
+  MapPin,
   MessageSquare,
+  Package,
   PackagePlus,
   Phone,
   RefreshCw,
@@ -24,10 +26,6 @@ import {
 } from "lucide-react";
 import { downloadSuratJalanPdf } from "@/lib/pdf";
 import type { AgentTraceStep } from "@/lib/ai/agent";
-import {
-  CentralJavaBranchMap,
-  PaperToLedgerPipeline,
-} from "@/components/DashboardWidgets";
 
 interface MasterSku {
   id: string;
@@ -118,18 +116,59 @@ function formatRp(n: number) {
   return `Rp ${n.toLocaleString("id-ID")}`;
 }
 
+function formatCompactRp(n: number) {
+  if (n >= 1_000_000) return `Rp ${(n / 1_000_000).toFixed(1)} Jt`;
+  if (n >= 1_000) return `Rp ${Math.round(n / 1_000)} Rb`;
+  return `Rp ${n}`;
+}
+
 function toWhatsappUrl(phone: string, text: string) {
   const digits = phone.replace(/\D/g, "");
   const intl = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
 }
 
+function getInitials(name: string) {
+  return name
+    .split(" ")
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+/** Mini stylized shelf/storefront icon for the horizontal branch switcher strip */
+function MiniRackGlyph({ accent }: { accent: string }) {
+  return (
+    <svg
+      width="56"
+      height="36"
+      viewBox="0 0 56 36"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect x="4" y="4" width="48" height="28" rx="4" fill="#F4F5F8" stroke="#D8DCE3" strokeWidth="1.2" />
+      <line x1="6" y1="14" x2="50" y2="14" stroke="#D8DCE3" strokeWidth="1.2" />
+      <line x1="6" y1="24" x2="50" y2="24" stroke="#D8DCE3" strokeWidth="1.2" />
+      <rect x="9" y="7" width="11" height="6" rx="1.5" fill={accent} />
+      <rect x="23" y="7" width="9" height="6" rx="1.5" fill="#A1E688" />
+      <rect x="35" y="7" width="12" height="6" rx="1.5" fill="#E3E6EC" />
+      <rect x="9" y="17" width="15" height="6" rx="1.5" fill="#E3E6EC" />
+      <rect x="27" y="17" width="10" height="6" rx="1.5" fill={accent} opacity="0.7" />
+      <rect x="40" y="17" width="7" height="6" rx="1.5" fill="#FFC46D" />
+      <rect x="9" y="26" width="18" height="4" rx="1" fill="#181A1A" opacity="0.15" />
+      <rect x="30" y="26" width="17" height="4" rx="1" fill="#181A1A" opacity="0.15" />
+    </svg>
+  );
+}
+
 function DashboardContent() {
   const searchParams = useSearchParams();
   const initialReportId = searchParams.get("reportId");
+  const hitlSectionRef = useRef<HTMLElement | null>(null);
 
   const [data, setData] = useState<DashboardPayload | null>(null);
-  const [selectedBranchCode, setSelectedBranchCode] = useState<string>("SMG-01");
+  const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [selectedReportId, setSelectedReportId] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | "PENDING_REVIEW" | "APPROVED" | "HELD"
@@ -171,17 +210,28 @@ function DashboardContent() {
       }
       const json = (await res.json()) as DashboardPayload;
       setData(json);
+
+      if (json.branches.length > 0) {
+        setSelectedBranchId((prev) => {
+          if (initialReportId) {
+            const foundRep = json.reports.find((r) => r.id === initialReportId);
+            if (foundRep) return foundRep.branchId;
+          }
+          if (prev && json.branches.some((b) => b.id === prev)) return prev;
+          return json.branches[0].id;
+        });
+      }
+
       if (json.reports.length > 0) {
-        const target =
-          (initialReportId &&
-            json.reports.find((r) => r.id === initialReportId)) ||
-          json.reports[0];
-        setSelectedReportId((prev) =>
-          prev && json.reports.some((r) => r.id === prev) ? prev : target.id
-        );
-        setSelectedBranchCode((prev) => prev || target.branch.code);
-      } else if (json.branches.length > 0) {
-        setSelectedBranchCode((prev) => prev || json.branches[0].code);
+        setSelectedReportId((prev) => {
+          if (initialReportId && json.reports.some((r) => r.id === initialReportId)) {
+            return initialReportId;
+          }
+          if (prev && json.reports.some((r) => r.id === prev)) {
+            return prev;
+          }
+          return json.reports[0].id;
+        });
       }
     } catch (err) {
       setLoadError(
@@ -196,6 +246,20 @@ function DashboardContent() {
     fetchDashboard();
   }, [fetchDashboard]);
 
+  const activeBranch = useMemo(() => {
+    if (!data?.branches.length) return null;
+    return (
+      data.branches.find((b) => b.id === selectedBranchId) ?? data.branches[0]
+    );
+  }, [data, selectedBranchId]);
+
+  const activeBranchPerf = useMemo(() => {
+    if (!data || !activeBranch) return null;
+    return (
+      data.branchPerformance.find((bp) => bp.branchId === activeBranch.id) ?? null
+    );
+  }, [data, activeBranch]);
+
   const filteredReports = useMemo(() => {
     if (!data?.reports) return [];
     if (statusFilter === "ALL") return data.reports;
@@ -204,23 +268,11 @@ function DashboardContent() {
 
   const activeReport = useMemo(() => {
     if (!data?.reports.length) return null;
-    return (
-      data.reports.find((r) => r.id === selectedReportId) ?? data.reports[0]
-    );
+    return data.reports.find((r) => r.id === selectedReportId) ?? data.reports[0];
   }, [data, selectedReportId]);
-
-  const activeBranch = useMemo(() => {
-    if (activeReport) return activeReport.branch;
-    return (
-      data?.branches.find((b) => b.code === selectedBranchCode) ??
-      data?.branches[0] ??
-      null
-    );
-  }, [activeReport, data, selectedBranchCode]);
 
   useEffect(() => {
     if (!activeReport) return;
-    setSelectedBranchCode(activeReport.branch.code);
     const rowMap: Record<
       string,
       {
@@ -272,7 +324,6 @@ function DashboardContent() {
         totalDiscrepancy: 0,
       };
     }
-
     let totalExpectedSales = 0;
     for (const item of activeReport.stockItems) {
       const vals = editedRows[item.id];
@@ -281,7 +332,6 @@ function DashboardContent() {
       const sku = skuId ? skuById.get(skuId) : item.matchedSku;
       totalExpectedSales += sold * (sku?.sellPrice ?? 0);
     }
-
     const expectedDeposit =
       editedCash.cashOpening + editedCash.cashIn - editedCash.cashOut;
     const cashMathDiff = editedCash.cashDeposit - expectedDeposit;
@@ -295,6 +345,21 @@ function DashboardContent() {
       totalDiscrepancy: Math.abs(stockCashDiff) + Math.abs(cashMathDiff),
     };
   }, [activeReport, editedRows, editedCash, skuById]);
+
+  const warehouseStats = useMemo(() => {
+    const skus = data?.masterSkus ?? [];
+    const totalStock = skus.reduce((s, k) => s + k.warehouseStock, 0);
+    const maxCapacity = Math.max(skus.length * 160, 1);
+    const pct = Math.min(100, Math.round((totalStock / maxCapacity) * 100));
+    return { totalStock, maxCapacity, pct };
+  }, [data]);
+
+  const accuracyPct = useMemo(() => {
+    const reports = data?.reports ?? [];
+    if (reports.length === 0) return 96;
+    const clean = reports.filter((r) => r.discrepancyAmount === 0).length;
+    return Math.round((clean / reports.length) * 100);
+  }, [data]);
 
   async function handleReportAction(action: "SAVE_DRAFT" | "APPROVE" | "HOLD") {
     if (!activeReport) return;
@@ -338,7 +403,7 @@ function DashboardContent() {
       if (!res.ok) throw new Error("Gagal menghapus laporan.");
       setSelectedReportId("");
       await fetchDashboard();
-      setToast("Laporan dihapus dari antrean.");
+      setToast("Laporan dihapus dari daftar.");
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Gagal menghapus laporan.");
     } finally {
@@ -358,7 +423,6 @@ function DashboardContent() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Gagal menyetujui restock.");
-
       const approved = json.order as RestockOrder & { branch: Branch };
       downloadSuratJalanPdf({
         suratJalanCode: approved.suratJalanCode ?? "SJ-RESTOCK",
@@ -379,20 +443,12 @@ function DashboardContent() {
     }
   }
 
-  function selectBranchCard(code: string) {
-    setSelectedBranchCode(code);
-    const matchingReport = data?.reports.find((r) => r.branch.code === code);
-    if (matchingReport) {
-      setSelectedReportId(matchingReport.id);
-    }
-  }
-
   if (loading) {
     return (
-      <div className="flex min-h-[65vh] flex-col items-center justify-center gap-3 px-4 text-center">
-        <Loader2 className="h-7 w-7 animate-spin text-[#0F5257]" aria-hidden="true" />
-        <p className="text-sm font-medium text-[#56606B]">
-          Memuat pusat verifikasi dan konsolidasi cabang...
+      <div className="flex min-h-[65vh] flex-col items-center justify-center gap-3 px-4">
+        <Loader2 className="h-7 w-7 animate-spin text-[#181A1A]" aria-hidden="true" />
+        <p className="text-sm font-medium text-[#5F666D]">
+          Memuat ruang kendali multi-cabang...
         </p>
       </div>
     );
@@ -403,23 +459,23 @@ function DashboardContent() {
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-white p-6"
+          className="rounded-3xl bg-white p-8 shadow-[0_8px_30px_rgba(24,26,26,0.06)]"
         >
           <AlertTriangle
-            className="mx-auto h-8 w-8 text-rose-600"
+            className="mx-auto h-8 w-8 text-[#BE123C]"
             aria-hidden="true"
           />
-          <h1 className="mt-3 text-xl font-bold text-[#14191F]">
+          <h1 className="mt-3 text-xl font-bold text-[#181A1A]">
             Gagal Memuat Data Pusat
           </h1>
-          <p className="mt-1 text-sm text-[#56606B]">{loadError}</p>
+          <p className="mt-1 text-sm text-[#5F666D]">{loadError}</p>
           <button
             type="button"
             onClick={() => {
               setLoading(true);
               fetchDashboard();
             }}
-            className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F5257] px-5 text-sm font-semibold text-white hover:bg-[#0B3D41]"
+            className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#181A1A] px-5 text-sm font-semibold text-white"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <span>Muat Ulang</span>
@@ -429,359 +485,642 @@ function DashboardContent() {
     );
   }
 
+  const branchLatestReport = activeBranch
+    ? data?.reports.find((r) => r.branchId === activeBranch.id)
+    : null;
+  const branchStatusBadge =
+    branchLatestReport?.status === "APPROVED"
+      ? { label: "Terverifikasi", cls: "bg-[#A1E688] text-[#14532D]" }
+      : branchLatestReport?.status === "HELD"
+        ? { label: "Perlu Klarifikasi", cls: "bg-[#FFE4E6] text-[#9F1239]" }
+        : branchLatestReport?.status === "PENDING_REVIEW"
+          ? { label: "Menunggu HITL", cls: "bg-[#FFC46D] text-[#78350F]" }
+          : { label: "Siap Lapor", cls: "bg-[#A1E688] text-[#14532D]" };
+
   const traceSteps: AgentTraceStep[] = activeReport
     ? (JSON.parse(activeReport.aiTraceJson) as AgentTraceStep[])
     : [];
 
-  const totalWarehouseSkus = data?.masterSkus.length ?? 0;
-  const safeWarehouseSkus = (data?.masterSkus ?? []).filter(
-    (s) => s.warehouseStock >= s.minBranchStock * 2
-  ).length;
+  const perfBars = [
+    36, 48, 42, 60, 52, 74, 46, 68, 84, 58, 72, 64, 88, 54, 78, 92, 66, 80,
+  ];
 
-  const consolidatedSales = (data?.branchPerformance ?? []).reduce(
-    (sum, b) => sum + b.totalSales,
-    0
+  const gaugePct = Math.max(
+    12,
+    Math.min(100, data?.metrics.totalDiscrepancyCaught ? 78 : 94)
   );
-
-  const mapBranches = (data?.branches ?? []).map((b) => {
-    const perf = data?.branchPerformance.find((p) => p.branchId === b.id);
-    const hasAlert = (data?.reports ?? []).some(
-      (r) => r.branchId === b.id && (r.discrepancyAmount > 0 || r.status === "HELD")
-    );
-    return {
-      code: b.code,
-      name: b.name,
-      totalSales: perf?.totalSales ?? 0,
-      hasAlert,
-    };
-  });
+  const gaugeDashOffset = 157 - (157 * gaugePct) / 100;
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-6 px-4 py-6 sm:px-6">
-      {/* 1. ORIGINAL EDITORIAL COMMAND HEADER (Paper-to-Ledger) */}
-      <section className="grid items-center gap-6 rounded-2xl border border-[#E3DED4] bg-white p-5 lg:grid-cols-12 lg:p-7">
-        <div className="space-y-4 lg:col-span-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
-                data?.geminiConfigured
-                  ? "bg-[#1E7F5C]/12 text-[#1E7F5C]"
-                  : "bg-[#C85A32]/12 text-[#C85A32]"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  data?.geminiConfigured ? "bg-[#1E7F5C]" : "bg-[#C85A32]"
-                }`}
-                aria-hidden="true"
-              />
-              {data?.geminiConfigured
-                ? "Gemini Vision OCR Aktif"
-                : "Mode Demo 1-Klik (Isi GEMINI_API_KEY di .env untuk foto asli)"}
-            </span>
-          </div>
-
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#14191F] sm:text-3xl">
-              Pusat Konsolidasi Buku Kas &amp; Stok Cabang
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#56606B]">
-              Verifikasi laporan tulisan tangan dari setiap cabang, tangkap
-              selisih stok terhadap uang setoran secara deterministik, dan
-              terbitkan Surat Jalan restock dari Gudang Pusat dalam satu layar.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <Link
-              href="/branch"
-              className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#0F5257] px-5 text-sm font-semibold text-white transition hover:bg-[#0B3D41]"
-            >
-              <UploadCloud className="h-4 w-4" aria-hidden="true" />
-              <span>Unggah Foto Laporan Cabang</span>
-            </Link>
-            <a
-              href="/api/export/excel"
-              className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-[#E3DED4] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#14191F] transition hover:border-[#0F5257]"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-[#0F5257]" aria-hidden="true" />
-              <span>Unduh Master Excel</span>
-            </a>
-          </div>
-
-          <dl className="grid grid-cols-3 gap-4 border-t border-[#E3DED4] pt-4 text-xs">
-            <div>
-              <dt className="text-[#56606B]">Omzet Konsolidasi (7H)</dt>
-              <dd className="mt-0.5 font-mono text-base font-bold text-[#14191F] tabular-nums">
-                {formatRp(consolidatedSales)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#56606B]">Gudang Pusat Aman</dt>
-              <dd className="mt-0.5 font-mono text-base font-bold text-[#0F5257] tabular-nums">
-                {safeWarehouseSkus}/{totalWarehouseSkus} SKU
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#56606B]">Waktu Input Dihemat</dt>
-              <dd className="mt-0.5 font-mono text-base font-bold text-[#1E7F5C] tabular-nums">
-                {data?.metrics.hoursSaved ?? 0} Jam
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        {/* Original Brand Illustration: Physical Ledger -> Digital Retail Shelf */}
-        <div className="overflow-hidden rounded-xl border border-[#E3DED4] bg-[#F5F3EE] lg:col-span-5">
+    <div className="mx-auto max-w-[1400px] space-y-6 px-4 pb-12 pt-2 sm:px-6">
+      {/* ==================== HERO SPATIAL STUDIO STAGE ==================== */}
+      <section
+        aria-label="Ringkasan visual cabang dan telemetri gudang"
+        className="relative overflow-hidden rounded-[28px] bg-[#E8EAEF] p-4 shadow-[0_12px_40px_rgba(24,26,26,0.06)] sm:p-6 lg:min-h-[470px]"
+      >
+        {/* Centerpiece Studio 3D Warehouse Image */}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/assets/branchledger-hub.jpg"
-            width={1200}
-            height={675}
+            src="/assets/warehouse-hero.jpg"
+            width={1408}
+            height={768}
             fetchPriority="high"
-            alt="Ilustrasi buku kas tulisan tangan yang tersinkronisasi langsung dengan rak stok retail BranchLedger AI"
-            className="aspect-[16/9] w-full object-cover"
+            alt="Visualisasi rak stok gudang pusat BranchLedger AI"
+            className="h-full w-full object-cover object-center opacity-95"
           />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#ECEEF2]/85 via-transparent to-[#ECEEF2]/85 lg:from-[#ECEEF2]/50 lg:via-transparent lg:to-[#ECEEF2]/50" />
+        </div>
+
+        <h1 className="sr-only">
+          Dashboard Konsolidasi Keuangan dan Stok Multi-Cabang BranchLedger AI
+        </h1>
+
+        {/* 3-Column Spatial Overlay */}
+        <div className="relative z-10 grid gap-4 lg:grid-cols-12 lg:items-stretch">
+          {/* LEFT FLOATING TELEMETRY COLUMN */}
+          <div className="flex flex-col justify-between gap-3.5 lg:col-span-4 xl:col-span-3">
+            {/* Active Branch Card */}
+            <div className="rounded-3xl bg-white/90 p-5 shadow-[0_8px_28px_rgba(24,26,26,0.06)] backdrop-blur-md">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-lg font-bold tracking-tight text-[#181A1A]">
+                  #{activeBranch?.code ?? "SMG-01"}
+                </span>
+                <span
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold ${branchStatusBadge.cls}`}
+                >
+                  {branchStatusBadge.label}
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between text-xs font-medium text-[#5F666D]">
+                <span>{data?.reports.length ?? 0} Laporan</span>
+                <span>{data?.metrics.hoursSaved ?? 0} jam hemat</span>
+                <span>{data?.geminiConfigured ? "OCR Live" : "Mode Demo"}</span>
+              </div>
+
+              {/* Violet Progress Track */}
+              <div className="mt-2.5 flex items-center gap-1.5">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E3E6EC]">
+                  <div
+                    className="h-full rounded-full bg-[#AF6EFF]"
+                    style={{
+                      width: branchLatestReport?.status === "APPROVED" ? "100%" : "68%",
+                    }}
+                  />
+                </div>
+                <span
+                  className="h-2.5 w-2.5 rounded-full bg-[#181A1A]"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <div className="mt-4 space-y-1.5 text-xs text-[#5F666D]">
+                <div className="flex items-start gap-2">
+                  <span
+                    className="mt-1 h-2 w-2 shrink-0 rounded-full border-2 border-[#181A1A]"
+                    aria-hidden="true"
+                  />
+                  <span className="font-semibold text-[#181A1A]">
+                    {activeBranch?.name ?? "Cabang Semarang"}
+                  </span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span
+                    className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#181A1A]"
+                    aria-hidden="true"
+                  />
+                  <span className="line-clamp-1">
+                    {activeBranch?.location ?? "Gudang Pusat"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Accuracy / Total Performance Card */}
+            <div className="rounded-3xl bg-white/90 p-5 shadow-[0_8px_28px_rgba(24,26,26,0.06)] backdrop-blur-md">
+              <div className="flex items-baseline justify-between">
+                <h2 className="text-sm font-bold text-[#181A1A]">
+                  Akurasi Validasi
+                </h2>
+                <span className="text-[11px] text-[#5F666D]">7 hari terakhir</span>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-3">
+                <div
+                  className="flex h-10 flex-1 items-end gap-1"
+                  aria-hidden="true"
+                >
+                  {perfBars.map((h, i) => (
+                    <span
+                      key={i}
+                      className={`flex-1 rounded-full ${
+                        i === perfBars.length - 1
+                          ? "bg-[#FFC46D]"
+                          : i === perfBars.length - 3
+                            ? "bg-[#AF6EFF]"
+                            : "bg-[#E2E5EB]"
+                      }`}
+                      style={{ height: `${h}%` }}
+                    />
+                  ))}
+                </div>
+                <span className="font-mono text-sm font-bold text-[#181A1A] tabular-nums">
+                  {accuracyPct}%
+                </span>
+              </div>
+            </div>
+
+            {/* Branch Manager Contact Card */}
+            <div className="flex items-center justify-between gap-3 rounded-3xl bg-white/90 px-4 py-3.5 shadow-[0_8px_28px_rgba(24,26,26,0.06)] backdrop-blur-md">
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[#181A1A] text-xs font-bold text-white"
+                >
+                  {getInitials(activeBranch?.managerName ?? "BS")}
+                </span>
+                <div>
+                  <div className="text-sm font-bold text-[#181A1A]">
+                    {activeBranch?.managerName ?? "Budi Santoso"}
+                  </div>
+                  <div className="text-[11px] text-[#5F666D]">Kepala Cabang</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {activeBranch?.phone && (
+                  <a
+                    href={toWhatsappUrl(
+                      activeBranch.phone,
+                      `Halo ${activeBranch.managerName}, mohon konfirmasi laporan harian ${activeBranch.name}.`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Hubungi ${activeBranch.managerName} via WhatsApp`}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F3F4F6] text-[#181A1A] transition hover:bg-[#A1E688]"
+                  >
+                    <Phone className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                )}
+                <Link
+                  href="/branch"
+                  aria-label="Buka Portal Unggah Cabang"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#F3F4F6] text-[#181A1A] transition hover:bg-[#AF6EFF] hover:text-white"
+                >
+                  <UploadCloud className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* CENTER BREATHING SPACE FOR 3D WAREHOUSE ASSET */}
+          <div className="hidden lg:col-span-4 lg:block xl:col-span-5" />
+
+          {/* RIGHT FLOATING TELEMETRY COLUMN */}
+          <div className="flex flex-col justify-between gap-3.5 lg:col-span-4 xl:col-span-4">
+            <div className="grid grid-cols-2 gap-3.5">
+              {/* Green Wave Warehouse Capacity Card (like 70/75L) */}
+              <div className="relative overflow-hidden rounded-3xl bg-white/90 p-4 shadow-[0_8px_28px_rgba(24,26,26,0.06)] backdrop-blur-md">
+                {/* Signature Lime Wave Fill */}
+                <div
+                  className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#A1E688] to-[#C8F3B8]/85"
+                  style={{ height: `${Math.max(45, warehouseStats.pct)}%` }}
+                  aria-hidden="true"
+                >
+                  <svg
+                    viewBox="0 0 200 24"
+                    preserveAspectRatio="none"
+                    className="absolute -top-3 left-0 h-4 w-full fill-[#C8F3B8]/85"
+                  >
+                    <path d="M0,12 C45,26 110,-2 200,12 L200,24 L0,24 Z" />
+                  </svg>
+                </div>
+
+                <div className="relative z-10 flex h-full min-h-[146px] flex-col items-center justify-center text-center">
+                  <Package className="h-6 w-6 text-[#181A1A]" aria-hidden="true" />
+                  <div className="mt-2 font-mono text-lg font-extrabold text-[#181A1A] tabular-nums">
+                    {warehouseStats.totalStock}
+                    <span className="text-xs font-semibold text-[#181A1A]/70">
+                      /{warehouseStats.maxCapacity}
+                    </span>
+                  </div>
+                  <div className="text-xs font-semibold text-[#181A1A]/80">
+                    Gudang {warehouseStats.pct}%
+                  </div>
+                </div>
+              </div>
+
+              {/* Amber Semi-Circle Audit Gauge Card (like Engine Load RPM) */}
+              <div className="flex flex-col justify-between rounded-3xl bg-white/90 p-4 shadow-[0_8px_28px_rgba(24,26,26,0.06)] backdrop-blur-md">
+                <div>
+                  <h2 className="text-xs font-bold text-[#181A1A]">
+                    Selisih Tertangkap
+                  </h2>
+                  <p className="mt-0.5 text-[10px] leading-tight text-[#5F666D]">
+                    Cross-check stok vs kas
+                  </p>
+                </div>
+
+                <div className="relative mx-auto mt-2 flex w-full max-w-[140px] flex-col items-center">
+                  <svg
+                    viewBox="0 0 120 68"
+                    className="w-full"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M 10 60 A 50 50 0 0 1 110 60"
+                      fill="none"
+                      stroke="#ECEEF2"
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 10 60 A 50 50 0 0 1 110 60"
+                      fill="none"
+                      stroke="#FFC46D"
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                      strokeDasharray="157"
+                      strokeDashoffset={gaugeDashOffset}
+                    />
+                  </svg>
+                  <div className="-mt-6 text-center font-mono text-sm font-extrabold text-[#181A1A] tabular-nums">
+                    {formatCompactRp(data?.metrics.totalDiscrepancyCaught ?? 0)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Violet Revenue Curve Card (like Route Revenue) */}
+            <div className="relative overflow-hidden rounded-3xl bg-white/90 p-5 shadow-[0_8px_28px_rgba(24,26,26,0.06)] backdrop-blur-md">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold text-[#5F666D]">
+                    Omzet {activeBranch?.name ?? "Cabang"}
+                  </span>
+                  <div className="mt-1 font-mono text-2xl font-extrabold tracking-tight text-[#181A1A] tabular-nums">
+                    {formatRp(activeBranchPerf?.totalSales ?? 0)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-right">
+                  <div>
+                    <div className="text-[10px] text-[#5F666D]">7 Hari Terakhir</div>
+                    <div className="font-mono text-xs font-bold text-[#7C3AED] tabular-nums">
+                      Biaya {formatCompactRp(activeBranchPerf?.totalExpense ?? 0)}
+                    </div>
+                  </div>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F3F4F6] text-[#181A1A]">
+                    <Calendar className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+              </div>
+
+              {/* Smooth Violet Spline Area SVG */}
+              <svg
+                viewBox="0 0 320 74"
+                className="mt-3 h-[72px] w-full overflow-visible"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="violetArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#AF6EFF" stopOpacity="0.38" />
+                    <stop offset="100%" stopColor="#AF6EFF" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M 0 58 C 45 55, 75 40, 115 44 C 155 48, 185 16, 235 20 C 270 23, 295 30, 320 26 L 320 74 L 0 74 Z"
+                  fill="url(#violetArea)"
+                />
+                <path
+                  d="M 0 58 C 45 55, 75 40, 115 44 C 155 48, 185 16, 235 20 C 270 23, 295 30, 320 26"
+                  fill="none"
+                  stroke="#9333EA"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="115"
+                  y1="44"
+                  x2="115"
+                  y2="74"
+                  stroke="#AF6EFF"
+                  strokeDasharray="3 3"
+                  strokeWidth="1.2"
+                />
+                <line
+                  x1="235"
+                  y1="20"
+                  x2="235"
+                  y2="74"
+                  stroke="#AF6EFF"
+                  strokeDasharray="3 3"
+                  strokeWidth="1.2"
+                />
+                <circle cx="115" cy="44" r="4.5" fill="#FFFFFF" stroke="#9333EA" strokeWidth="2.5" />
+                <circle cx="235" cy="20" r="4.5" fill="#FFFFFF" stroke="#9333EA" strokeWidth="2.5" />
+              </svg>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* 2. SIGNATURE 4-STAGE PAPER-TO-LEDGER LIVE PIPELINE */}
-      <PaperToLedgerPipeline
-        totalReports={data?.reports.length ?? 0}
-        discrepancyAmount={data?.metrics.totalDiscrepancyCaught ?? 0}
-        pendingCount={data?.metrics.pendingCount ?? 0}
-        approvedCount={data?.metrics.approvedCount ?? 0}
-        pendingRestocks={data?.metrics.pendingRestocks ?? 0}
-      />
+      {/* ==================== HORIZONTAL BRANCH SWITCHER STRIP ==================== */}
+      <section aria-label="Pilih cabang aktif" className="overflow-x-auto pb-1">
+        <div className="flex min-w-max items-stretch gap-3">
+          {(data?.branches ?? []).map((b, idx) => {
+            const isSelected = activeBranch?.id === b.id;
+            const perf = data?.branchPerformance.find((p) => p.branchId === b.id);
+            const accent =
+              idx % 3 === 0 ? "#AF6EFF" : idx % 3 === 1 ? "#FFC46D" : "#A1E688";
+
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => {
+                  setSelectedBranchId(b.id);
+                  const bReport = data?.reports.find((r) => r.branchId === b.id);
+                  if (bReport) setSelectedReportId(bReport.id);
+                }}
+                className={`flex min-h-[76px] min-w-[240px] items-center justify-between gap-4 rounded-2xl px-4 py-3 text-left transition ${
+                  isSelected
+                    ? "bg-white shadow-[0_8px_24px_rgba(24,26,26,0.09)] ring-2 ring-[#181A1A]"
+                    : "bg-white/75 text-[#5F666D] hover:bg-white"
+                }`}
+              >
+                <div>
+                  <div className="font-mono text-sm font-bold text-[#181A1A]">
+                    #{b.code}
+                  </div>
+                  <div className="text-xs font-semibold text-[#181A1A]">
+                    {b.name}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px] text-[#5F666D] tabular-nums">
+                    {formatCompactRp(perf?.totalSales ?? 0)}
+                  </div>
+                </div>
+                <MiniRackGlyph accent={accent} />
+              </button>
+            );
+          })}
+
+          <Link
+            href="/master"
+            className="flex min-h-[76px] min-w-[160px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#D2D6DF] bg-white/40 px-4 text-xs font-semibold text-[#5F666D] transition hover:border-[#181A1A] hover:bg-white hover:text-[#181A1A]"
+          >
+            <span>+ Tambah Cabang</span>
+          </Link>
+        </div>
+      </section>
 
       {toast && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-[#1E7F5C]/30 bg-[#ECFDF5] px-4 py-3 text-sm font-semibold text-[#14532D]"
+          className="flex items-center justify-between gap-3 rounded-2xl bg-[#181A1A] px-5 py-3.5 text-sm font-medium text-white shadow-md"
         >
           <span>{toast}</span>
           <button
             type="button"
             onClick={() => setToast("")}
-            className="text-xs font-bold text-[#0F5257] underline"
+            className="min-h-[36px] rounded-lg bg-white/15 px-3 text-xs font-bold text-white hover:bg-white/25"
           >
             Tutup
           </button>
         </div>
       )}
 
-      {/* 3. ASYMMETRIC WORKSPACE: LEFT BRANCH RAIL + RIGHT REPORT QUEUE */}
+      {/* ==================== BOTTOM 2-COLUMN SPLIT (MAP + REPORTS TABLE) ==================== */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Rail: Map + Branch Directory */}
-        <aside className="space-y-5 lg:col-span-4">
-          <CentralJavaBranchMap
-            branches={mapBranches}
-            activeBranchCode={activeBranch?.code ?? "SMG-01"}
-            onSelectBranchCode={selectBranchCard}
-          />
-
-          <div className="rounded-2xl border border-[#E3DED4] bg-white p-5">
-            <h2 className="text-sm font-bold text-[#14191F]">
-              Status Cabang &amp; Kepala Cabang
+        {/* LEFT: Distribution Map of Branches */}
+        <section
+          aria-labelledby="map-heading"
+          className="flex flex-col justify-between rounded-[28px] bg-white p-6 shadow-[0_8px_28px_rgba(24,26,26,0.04)] lg:col-span-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="map-heading" className="text-base font-bold text-[#181A1A]">
+              Peta Sebaran Cabang
             </h2>
-            <div className="mt-3 divide-y divide-[#EFECE4]">
-              {(data?.branches ?? []).map((b) => {
-                const isSelected = activeBranch?.code === b.code;
-                const bReports = (data?.reports ?? []).filter(
-                  (r) => r.branchId === b.id
-                );
-                const hasIssue = bReports.some(
-                  (r) => r.discrepancyAmount > 0 || r.status === "HELD"
-                );
-                return (
-                  <div
-                    key={b.id}
-                    className={`flex items-center justify-between gap-2 py-3 first:pt-1 last:pb-0 ${
-                      isSelected ? "font-semibold" : ""
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectBranchCard(b.code)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`font-mono text-xs font-bold ${
-                            isSelected ? "text-[#0F5257]" : "text-[#14191F]"
-                          }`}
-                        >
-                          {b.code}
-                        </span>
-                        <span className="truncate text-xs font-semibold text-[#14191F]">
-                          {b.name}
-                        </span>
-                        {hasIssue && (
-                          <span className="rounded bg-[#C85A32]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#C85A32]">
-                            Cek
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-[11px] text-[#56606B]">
-                        {b.managerName} · {bReports.length} laporan
-                      </p>
-                    </button>
+            <span className="rounded-xl bg-[#F2F4F7] px-3 py-1.5 text-xs font-semibold text-[#181A1A]">
+              Jawa Tengah &amp; DIY
+            </span>
+          </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
-                      <a
-                        href={`tel:${b.phone.replace(/\D/g, "")}`}
-                        aria-label={`Telepon ${b.managerName}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E3DED4] text-[#56606B] hover:border-[#0F5257] hover:text-[#0F5257]"
-                      >
-                        <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
-                      <a
-                        href={toWhatsappUrl(
-                          b.phone,
-                          `Halo ${b.managerName}, mohon konfirmasi laporan harian ${b.name}.`
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`WhatsApp ${b.managerName}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F5257]/10 text-[#0F5257] hover:bg-[#0F5257] hover:text-white"
-                      >
-                        <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Stylized Java Regional Map SVG with Real Branch Pins */}
+          <div className="relative my-5 flex items-center justify-center rounded-2xl bg-[#F7F8FA] p-4">
+            <svg viewBox="0 0 320 170" className="w-full" aria-hidden="true">
+              {/* Stylized island silhouette */}
+              <path
+                d="M 18 72 Q 65 55 125 60 Q 190 52 260 72 Q 295 82 306 104 Q 270 124 215 118 Q 145 130 85 112 Q 35 106 18 72 Z"
+                fill="#E3E6EC"
+              />
+              {/* Highlighted regions */}
+              <circle cx="132" cy="76" r="18" fill="#AF6EFF" opacity="0.35" />
+              <circle cx="176" cy="94" r="15" fill="#FFC46D" opacity="0.45" />
+              <circle cx="145" cy="108" r="15" fill="#A1E688" opacity="0.5" />
+
+              {/* Branch nodes */}
+              <circle cx="132" cy="76" r="6" fill="#7C3AED" stroke="#FFFFFF" strokeWidth="2.5" />
+              <text x="132" y="64" textAnchor="middle" fontSize="9" fontWeight="700" fill="#181A1A">
+                Semarang
+              </text>
+
+              <circle cx="176" cy="94" r="6" fill="#D97706" stroke="#FFFFFF" strokeWidth="2.5" />
+              <text x="195" y="97" textAnchor="start" fontSize="9" fontWeight="700" fill="#181A1A">
+                Solo
+              </text>
+
+              <circle cx="145" cy="108" r="6" fill="#15803D" stroke="#FFFFFF" strokeWidth="2.5" />
+              <text x="145" y="126" textAnchor="middle" fontSize="9" fontWeight="700" fill="#181A1A">
+                Yogyakarta
+              </text>
+            </svg>
+
+            {/* Dark Floating Tooltip Pill */}
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#181A1A] px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-md">
+              {activeBranch?.name}: {formatCompactRp(activeBranchPerf?.totalSales ?? 0)}
             </div>
           </div>
-        </aside>
 
-        {/* Right Main Stage: Report Queue Table */}
-        <section
-          aria-label="Daftar laporan masuk dari cabang"
-          className="rounded-2xl border border-[#E3DED4] bg-white p-5 lg:col-span-8"
-        >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="grid grid-cols-3 items-end gap-2 border-t border-[#ECEEF2] pt-4">
             <div>
-              <h2 className="text-base font-bold text-[#14191F]">
-                Antrean Laporan Harian Cabang
+              <div className="text-[11px] text-[#5F666D]">Total Laporan</div>
+              <div className="mt-0.5 font-mono text-xl font-extrabold text-[#181A1A] tabular-nums">
+                {data?.reports.length ?? 0}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[#5F666D]">Akurasi Cocok</div>
+              <div className="mt-0.5 font-mono text-xl font-extrabold text-[#181A1A] tabular-nums">
+                {accuracyPct}%
+              </div>
+            </div>
+            <div className="space-y-1 text-[11px] font-medium text-[#5F666D]">
+              <div className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#AF6EFF]" aria-hidden="true" />
+                <span>{data?.metrics.approvedCount ?? 0} Sah</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#FFC46D]" aria-hidden="true" />
+                <span>{data?.metrics.pendingRestocks ?? 0} Restock</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT: Orders-Style Reports Queue Table */}
+        <section
+          aria-labelledby="reports-queue-heading"
+          className="rounded-[28px] bg-white p-6 shadow-[0_8px_28px_rgba(24,26,26,0.04)] lg:col-span-8"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2
+                id="reports-queue-heading"
+                className="text-base font-bold text-[#181A1A]"
+              >
+                Laporan Cabang
               </h2>
-              <p className="text-xs text-[#56606B]">
-                Pilih baris laporan untuk membuka meja verifikasi Side-by-Side
-                di bawah.
-              </p>
+              <span className="rounded-lg bg-[#F2F4F7] px-2.5 py-0.5 font-mono text-xs font-bold text-[#181A1A]">
+                {data?.reports.length ?? 0}
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F5F3EE] p-1">
+            {/* Status Filter Pills (matching Pending / Responded / Assigned / Completed) */}
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  ["ALL", `Semua (${data?.reports.length ?? 0})`],
-                  ["PENDING_REVIEW", `Menunggu (${data?.metrics.pendingCount ?? 0})`],
-                  ["APPROVED", `Sah (${data?.metrics.approvedCount ?? 0})`],
-                  ["HELD", `Ditahan (${data?.metrics.heldCount ?? 0})`],
+                  ["ALL", "Semua", data?.reports.length ?? 0],
+                  ["PENDING_REVIEW", "Menunggu", data?.metrics.pendingCount ?? 0],
+                  ["APPROVED", "Sah", data?.metrics.approvedCount ?? 0],
+                  ["HELD", "Ditahan", data?.metrics.heldCount ?? 0],
                 ] as const
-              ).map(([val, label]) => (
+              ).map(([val, label, count]) => (
                 <button
                   key={val}
                   type="button"
                   onClick={() => setStatusFilter(val)}
-                  className={`min-h-[36px] rounded-md px-3 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition ${
                     statusFilter === val
-                      ? "bg-[#0F5257] text-white"
-                      : "text-[#56606B] hover:text-[#14191F]"
+                      ? "bg-[#181A1A] text-white"
+                      : "bg-[#F4F5F8] text-[#5F666D] hover:bg-[#E8EAEF] hover:text-[#181A1A]"
                   }`}
                 >
-                  {label}
+                  <span>{label}</span>
+                  <span className="font-mono text-[11px] opacity-75">{count}</span>
                 </button>
               ))}
             </div>
           </div>
 
           {filteredReports.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#E3DED4] bg-[#F9F8F5] px-6 py-12 text-center">
-              <p className="text-sm font-bold text-[#14191F]">
-                Belum ada laporan pada filter ini
+            <div className="mt-6 rounded-2xl border border-dashed border-[#D8DCE3] bg-[#F9FAFB] px-6 py-10 text-center">
+              <p className="text-sm font-semibold text-[#181A1A]">
+                Belum ada laporan cabang pada status ini.
               </p>
-              <p className="mt-1 text-xs text-[#56606B]">
-                Buka Portal Cabang untuk mengunggah foto laporan tulisan tangan
-                atau uji 3 skenario sampel 1-klik.
+              <p className="mt-1 text-xs text-[#5F666D]">
+                Unggah foto buku kas dari Portal Cabang atau jalankan 1-klik
+                sampel Semarang, Solo, atau Yogyakarta.
               </p>
               <Link
                 href="/branch"
-                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F5257] px-5 text-xs font-semibold text-white hover:bg-[#0B3D41]"
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#181A1A] px-5 text-xs font-semibold text-white hover:bg-[#333]"
               >
                 <UploadCloud className="h-4 w-4" aria-hidden="true" />
                 <span>Buka Portal Cabang</span>
               </Link>
             </div>
           ) : (
-            <div className="overflow-x-auto border-t border-[#E3DED4]">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#E3DED4] bg-[#F9F8F5] text-[11px] font-semibold text-[#56606B]">
-                  <tr>
-                    <th className="py-3 pr-3">Cabang</th>
-                    <th className="px-3 py-3">Tanggal</th>
-                    <th className="px-3 py-3 text-right">Pemasukan</th>
-                    <th className="px-3 py-3 text-right">Selisih</th>
-                    <th className="py-3 pl-3 text-right">Status</th>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full border-separate border-spacing-y-2 text-left text-xs">
+                <thead>
+                  <tr className="text-[11px] font-semibold text-[#5F666D]">
+                    <th className="px-3 pb-1">Kode &amp; Cabang</th>
+                    <th className="px-3 pb-1">Kepala Cabang</th>
+                    <th className="px-3 pb-1">Tanggal</th>
+                    <th className="px-3 pb-1 text-right">Pemasukan</th>
+                    <th className="px-3 pb-1 text-right">Selisih</th>
+                    <th className="px-3 pb-1 text-right">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFECE4]">
+                <tbody>
                   {filteredReports.map((rep) => {
-                    const isActive = activeReport?.id === rep.id;
+                    const isSelected = activeReport?.id === rep.id;
                     const pill =
                       rep.status === "APPROVED"
-                        ? "bg-[#1E7F5C]/15 text-[#1E7F5C]"
+                        ? "bg-[#A1E688] text-[#14532D]"
                         : rep.status === "HELD"
-                          ? "bg-rose-100 text-rose-800"
-                          : "bg-[#C85A32]/15 text-[#C85A32]";
-
+                          ? "bg-[#FFE4E6] text-[#9F1239]"
+                          : "bg-[#FFC46D] text-[#78350F]";
                     return (
                       <tr
                         key={rep.id}
-                        className={`transition ${
-                          isActive ? "bg-[#0F5257]/6" : "hover:bg-[#F9F8F5]"
+                        className={`rounded-2xl transition ${
+                          isSelected
+                            ? "bg-[#F3EFFF] ring-1 ring-[#AF6EFF]"
+                            : "bg-[#F7F8FA] hover:bg-[#EFF1F5]"
                         }`}
                       >
-                        <td className="py-3 pr-3">
+                        <td className="rounded-l-2xl px-3 py-3">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedReportId(rep.id);
-                              document
-                                .getElementById("hitl-workspace")
-                                ?.scrollIntoView({ behavior: "smooth" });
+                              setSelectedBranchId(rep.branchId);
+                              hitlSectionRef.current?.scrollIntoView({
+                                behavior: "smooth",
+                                block: "start",
+                              });
                             }}
-                            className="text-left font-bold text-[#0F5257] underline decoration-[#0F5257]/40 underline-offset-4 hover:decoration-[#0F5257]"
+                            className="text-left"
                           >
-                            {rep.branch.name} ({rep.branch.code})
+                            <div className="font-mono font-bold text-[#181A1A]">
+                              #{rep.branch.code}
+                            </div>
+                            <div className="text-[11px] text-[#5F666D]">
+                              {rep.branch.name}
+                            </div>
                           </button>
-                          <div className="text-[11px] text-[#56606B]">
-                            Ka.Cab: {rep.branch.managerName}
-                          </div>
                         </td>
-                        <td className="px-3 py-3 font-mono text-[#56606B]">
-                          {new Date(rep.reportDate).toLocaleDateString("id-ID")}
+                        <td className="px-3 py-3 font-medium text-[#181A1A]">
+                          {rep.branch.managerName}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono font-semibold text-[#14191F] tabular-nums">
+                        <td className="px-3 py-3 font-mono text-[11px] text-[#5F666D]">
+                          {new Date(rep.reportDate).toLocaleDateString("id-ID", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono font-semibold text-[#181A1A] tabular-nums">
                           {formatRp(rep.cashIn)}
                         </td>
                         <td
                           className={`px-3 py-3 text-right font-mono font-bold tabular-nums ${
                             rep.discrepancyAmount > 0
-                              ? "text-[#C85A32]"
-                              : "text-[#1E7F5C]"
+                              ? "text-[#BE123C]"
+                              : "text-[#15803D]"
                           }`}
                         >
                           {formatRp(rep.discrepancyAmount)}
                         </td>
-                        <td className="py-3 pl-3 text-right">
-                          <span
-                            className={`inline-block rounded-md px-2.5 py-1 text-[11px] font-bold ${pill}`}
+                        <td className="rounded-r-2xl px-3 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedReportId(rep.id);
+                              setSelectedBranchId(rep.branchId);
+                              hitlSectionRef.current?.scrollIntoView({
+                                behavior: "smooth",
+                                block: "start",
+                              });
+                            }}
+                            className={`inline-flex min-h-[34px] items-center rounded-xl px-3 text-[11px] font-bold ${pill}`}
                           >
-                            {rep.status === "PENDING_REVIEW"
-                              ? "Perlu Verifikasi"
-                              : rep.status}
-                          </span>
+                            {rep.status === "APPROVED"
+                              ? "Disahkan"
+                              : rep.status === "HELD"
+                                ? "Ditahan"
+                                : "Periksa HITL"}
+                          </button>
                         </td>
                       </tr>
                     );
@@ -793,28 +1132,32 @@ function DashboardContent() {
         </section>
       </div>
 
-      {/* 4. SIDE-BY-SIDE HITL VERIFICATION WORKSPACE */}
+      {/* ==================== INTEGRATED SIDE-BY-SIDE HITL WORKSPACE ==================== */}
       {activeReport && (
-        <div id="hitl-workspace" className="space-y-6 pt-2">
-          <section
-            aria-label="Meja verifikasi berdampingan foto dan tabel ekstraksi"
-            className="grid gap-6 rounded-2xl border border-[#E3DED4] bg-white p-5 shadow-sm lg:grid-cols-12 lg:p-6"
-          >
-            {/* LEFT: Handwritten Photo */}
+        <section
+          ref={hitlSectionRef}
+          aria-label="Verifikasi Side-by-Side dan Jejak Agen AI"
+          className="space-y-6 pt-2"
+        >
+          <div className="grid gap-6 rounded-[28px] bg-white p-5 shadow-[0_8px_32px_rgba(24,26,26,0.06)] lg:grid-cols-12 lg:p-6">
+            {/* LEFT: Original Handwritten Sheet */}
             <div className="flex flex-col lg:col-span-5">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-[#14191F]">
-                    Lembar Asli Tulisan Tangan ({activeReport.branch.name})
+                  <h2 className="text-base font-bold text-[#181A1A]">
+                    Foto Asli Tulisan Tangan
                   </h2>
-                  <p className="text-xs text-[#56606B]">
-                    Cocokkan angka di kertas cabang dengan hasil pembacaan AI.
+                  <p className="flex items-center gap-1 text-xs text-[#5F666D]">
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {activeReport.branch.name} ({activeReport.branch.managerName})
+                    </span>
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setZoomed((z) => !z)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#E3DED4] bg-[#F5F3EE] px-3 text-xs font-semibold text-[#14191F] hover:border-[#0F5257]"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F4F5F8] px-3 text-xs font-semibold text-[#181A1A] hover:bg-[#E8EAEF]"
                 >
                   {zoomed ? (
                     <>
@@ -829,14 +1172,14 @@ function DashboardContent() {
                   )}
                 </button>
               </div>
-              <div className="flex-1 overflow-auto rounded-xl border border-[#E3DED4] bg-[#F5F3EE] p-2">
+              <div className="flex-1 overflow-auto rounded-2xl bg-[#F7F8FA] p-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activeReport.imageUrl}
                   width={800}
                   height={620}
                   alt={`Foto laporan tulisan tangan ${activeReport.branch.name}`}
-                  className={`mx-auto rounded-lg ${
+                  className={`mx-auto rounded-xl ${
                     zoomed
                       ? "w-[145%] max-w-none"
                       : "aspect-[40/31] w-full object-contain"
@@ -845,43 +1188,56 @@ function DashboardContent() {
               </div>
             </div>
 
-            {/* RIGHT: Editable Stock + SKU Remapping + Live Cash Cross-Check */}
-            <div className="flex flex-col justify-between space-y-5 lg:col-span-7 lg:border-l lg:border-[#E3DED4] lg:pl-6">
+            {/* RIGHT: Editable Stock & Cash Table with Live Recalculation */}
+            <div className="flex flex-col justify-between space-y-5 lg:col-span-7 lg:border-l lg:border-[#ECEEF2] lg:pl-6">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-base font-bold text-[#14191F]">
-                      Verifikasi Stok &amp; Kas (Hitung Ulang Real-Time)
+                    <h2 className="text-base font-bold text-[#181A1A]">
+                      Verifikasi Side-by-Side (Hitung Live)
                     </h2>
-                    <p className="text-xs text-[#56606B]">
-                      Ubah angka atau pilih ulang Master SKU; validasi silang di
-                      bawah langsung terhitung ulang.
+                    <p className="text-xs text-[#5F666D]">
+                      Koreksi angka atau pilih ulang Master SKU, lalu sahkan ke
+                      buku besar pusat.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={handleDeleteReport}
-                    aria-label="Hapus laporan ini"
-                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-[#E3DED4] text-[#56606B] hover:border-rose-400 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-xl px-3 py-1 text-xs font-bold ${
+                        activeReport.status === "APPROVED"
+                          ? "bg-[#A1E688] text-[#14532D]"
+                          : activeReport.status === "HELD"
+                            ? "bg-[#FFE4E6] text-[#9F1239]"
+                            : "bg-[#FFC46D] text-[#78350F]"
+                      }`}
+                    >
+                      {activeReport.status}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={handleDeleteReport}
+                      aria-label="Hapus laporan ini"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F5F8] text-[#5F666D] hover:bg-[#FFE4E6] hover:text-[#BE123C]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-[#E3DED4]">
+                <div className="overflow-x-auto rounded-2xl border border-[#ECEEF2]">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#E3DED4] bg-[#F9F8F5] text-[11px] font-semibold text-[#56606B]">
+                    <thead className="bg-[#F7F8FA] text-[11px] font-semibold text-[#5F666D]">
                       <tr>
-                        <th className="px-3 py-2.5">Master SKU</th>
+                        <th className="px-3 py-2.5">Produk &amp; Master SKU</th>
                         <th className="px-1 py-2.5 text-center">Awal</th>
                         <th className="px-1 py-2.5 text-center">Masuk</th>
                         <th className="px-1 py-2.5 text-center">Terjual</th>
                         <th className="px-1 py-2.5 text-center">Sisa</th>
-                        <th className="px-3 py-2.5">Validasi</th>
+                        <th className="px-3 py-2.5">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EFECE4]">
+                    <tbody className="divide-y divide-[#ECEEF2]">
                       {activeReport.stockItems.map((item) => {
                         const rowVals = editedRows[item.id] ?? {
                           matchedSkuId: item.matchedSkuId,
@@ -902,16 +1258,16 @@ function DashboardContent() {
 
                         const rowBg =
                           effectiveFlag === "RED"
-                            ? "bg-rose-50/70"
+                            ? "bg-[#FFF1F2]"
                             : effectiveFlag === "YELLOW"
-                              ? "bg-[#C85A32]/8"
+                              ? "bg-[#FFFBEB]"
                               : "bg-white";
                         const badge =
                           effectiveFlag === "RED"
-                            ? "bg-rose-100 text-rose-800"
+                            ? "bg-[#FFE4E6] text-[#9F1239]"
                             : effectiveFlag === "YELLOW"
-                              ? "bg-[#C85A32]/15 text-[#C85A32]"
-                              : "bg-[#1E7F5C]/15 text-[#1E7F5C]";
+                              ? "bg-[#FFC46D]/60 text-[#78350F]"
+                              : "bg-[#A1E688]/60 text-[#14532D]";
 
                         return (
                           <tr key={item.id} className={rowBg}>
@@ -929,7 +1285,7 @@ function DashboardContent() {
                                     },
                                   }))
                                 }
-                                className="min-h-[36px] w-full max-w-[175px] rounded-md border border-[#E3DED4] bg-white px-2 text-xs font-semibold text-[#14191F] disabled:bg-[#F5F3EE]"
+                                className="min-h-[36px] w-full max-w-[180px] rounded-lg border border-[#D8DCE3] bg-white px-2 text-xs font-semibold text-[#181A1A] disabled:bg-[#F4F5F8]"
                               >
                                 <option value="">Belum dipetakan</option>
                                 {(data?.masterSkus ?? []).map((sku) => (
@@ -938,7 +1294,7 @@ function DashboardContent() {
                                   </option>
                                 ))}
                               </select>
-                              <div className="mt-1 font-mono text-[10px] text-[#56606B]">
+                              <div className="mt-1 font-mono text-[11px] text-[#5F666D]">
                                 &ldquo;{item.rawName}&rdquo; ({Math.round(item.confidenceScore * 100)}%)
                               </div>
                             </td>
@@ -965,23 +1321,23 @@ function DashboardContent() {
                                       },
                                     }))
                                   }
-                                  className="min-h-[38px] w-13 rounded-md border border-[#E3DED4] bg-white px-1 text-center font-mono text-xs text-[#14191F] tabular-nums disabled:bg-[#F5F3EE]"
+                                  className="min-h-[40px] w-14 rounded-lg border border-[#D8DCE3] bg-white px-1.5 text-center font-mono text-xs text-[#181A1A] tabular-nums disabled:bg-[#F4F5F8]"
                                 />
                               </td>
                             ))}
                             <td className="px-3 py-2.5">
                               <span
-                                className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold ${badge}`}
+                                className={`inline-block rounded-lg px-2 py-0.5 text-[10px] font-bold ${badge}`}
                               >
                                 {effectiveFlag}
                               </span>
                               {hasLiveMathDiff ? (
-                                <p className="mt-1 text-[11px] font-medium text-rose-700">
+                                <p className="mt-1 text-[11px] font-medium text-[#9F1239]">
                                   Sisa seharusnya {expectedEnd}
                                 </p>
                               ) : (
                                 issues.length > 0 && (
-                                  <ul className="mt-1 space-y-0.5 text-[11px] text-[#14191F]">
+                                  <ul className="mt-1 space-y-0.5 text-[11px] text-[#181A1A]">
                                     {issues.map((iss, idx) => (
                                       <li key={idx}>{iss}</li>
                                     ))}
@@ -996,11 +1352,10 @@ function DashboardContent() {
                   </table>
                 </div>
 
-                {/* Live Cash Cross-Check */}
                 {editedCash && (
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2 text-xs">
-                      <h3 className="font-bold text-[#14191F]">
+                      <h3 className="font-bold text-[#181A1A]">
                         Rincian Kas Harian (Rp)
                       </h3>
                       {(
@@ -1015,7 +1370,7 @@ function DashboardContent() {
                           key={key}
                           className="flex items-center justify-between gap-2"
                         >
-                          <label htmlFor={`cash-${key}`} className="text-[#56606B]">
+                          <label htmlFor={`cash-${key}`} className="text-[#5F666D]">
                             {label}
                           </label>
                           <input
@@ -1030,79 +1385,77 @@ function DashboardContent() {
                                   : prev
                               )
                             }
-                            className="min-h-[38px] w-36 rounded-md border border-[#E3DED4] bg-[#F9F8F5] px-2.5 text-right font-mono text-xs text-[#14191F] tabular-nums disabled:bg-[#F5F3EE]"
+                            className="min-h-[38px] w-36 rounded-lg border border-[#D8DCE3] bg-[#F7F8FA] px-2.5 text-right font-mono text-xs text-[#181A1A] tabular-nums disabled:opacity-60"
                           />
                         </div>
                       ))}
                     </div>
 
-                    <div className="flex flex-col justify-between rounded-xl bg-[#F5F3EE] p-4 text-xs">
+                    <div className="flex flex-col justify-between rounded-2xl bg-[#F7F8FA] p-4 text-xs">
                       <div className="space-y-2">
-                        <h3 className="font-bold text-[#14191F]">
+                        <h3 className="font-bold text-[#181A1A]">
                           Cross-Check Live (Stok vs Uang)
                         </h3>
                         <div className="flex justify-between">
-                          <span className="text-[#56606B]">
-                            Nilai Barang Terjual:
-                          </span>
-                          <span className="font-mono font-semibold text-[#14191F] tabular-nums">
+                          <span className="text-[#5F666D]">Nilai Barang Terjual:</span>
+                          <span className="font-mono font-semibold tabular-nums">
                             {formatRp(liveCrossCheck.totalExpectedSales)}
                           </span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#56606B]">
-                            Selisih Stok vs Kas:
-                          </span>
+                          <span className="text-[#5F666D]">Selisih Stok vs Uang:</span>
                           <span
                             className={`font-mono font-semibold tabular-nums ${
                               liveCrossCheck.stockCashDiff !== 0
-                                ? "text-[#C85A32]"
-                                : "text-[#1E7F5C]"
+                                ? "text-[#BE123C]"
+                                : "text-[#15803D]"
                             }`}
                           >
                             {formatRp(liveCrossCheck.stockCashDiff)}
                           </span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#56606B]">
-                            Setoran Seharusnya:
-                          </span>
-                          <span className="font-mono font-semibold text-[#14191F] tabular-nums">
+                          <span className="text-[#5F666D]">Setoran Seharusnya:</span>
+                          <span className="font-mono font-semibold tabular-nums">
                             {formatRp(liveCrossCheck.expectedDeposit)}
                           </span>
                         </div>
-                        <div className="flex justify-between border-t border-[#E3DED4] pt-2">
-                          <span className="font-bold text-[#14191F]">
+                        <div className="flex justify-between border-t border-[#E3E6EC] pt-2">
+                          <span className="font-bold text-[#181A1A]">
                             Total Selisih:
                           </span>
                           <span
-                            className={`font-mono font-bold tabular-nums ${
+                            className={`font-mono font-extrabold tabular-nums ${
                               liveCrossCheck.totalDiscrepancy > 0
-                                ? "text-[#C85A32]"
-                                : "text-[#1E7F5C]"
+                                ? "text-[#BE123C]"
+                                : "text-[#15803D]"
                             }`}
                           >
                             {formatRp(liveCrossCheck.totalDiscrepancy)}
                           </span>
                         </div>
                       </div>
+                      {activeReport.expenseNotes && (
+                        <p className="mt-2 border-t border-[#E3E6EC] pt-2 text-[11px] text-[#5F666D]">
+                          Ket: {activeReport.expenseNotes}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* HITL Actions */}
-              <div className="flex flex-wrap items-center gap-2.5 border-t border-[#E3DED4] pt-4">
+              <div className="flex flex-wrap items-center gap-2.5 border-t border-[#ECEEF2] pt-4">
                 <button
                   type="button"
                   disabled={actionLoading || activeReport.status === "APPROVED"}
                   onClick={() => handleReportAction("APPROVE")}
-                  className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#0F5257] px-4 text-sm font-semibold text-white transition hover:bg-[#0B3D41] disabled:opacity-50"
+                  className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#181A1A] px-4 text-sm font-semibold text-white transition hover:bg-[#333] disabled:opacity-50"
                 >
                   {actionLoading ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    <CheckCircle2 className="h-4 w-4 text-[#A1E688]" aria-hidden="true" />
                   )}
                   <span>Approve &amp; Konsolidasi</span>
                 </button>
@@ -1111,74 +1464,67 @@ function DashboardContent() {
                   type="button"
                   disabled={actionLoading || activeReport.status === "APPROVED"}
                   onClick={() => handleReportAction("SAVE_DRAFT")}
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E3DED4] bg-white px-4 text-sm font-semibold text-[#14191F] hover:bg-[#F5F3EE] disabled:opacity-50"
+                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-[#F4F5F8] px-4 text-sm font-semibold text-[#181A1A] transition hover:bg-[#E8EAEF] disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" aria-hidden="true" />
-                  <span>Simpan</span>
+                  <span>Simpan Koreksi</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={actionLoading || activeReport.status === "APPROVED"}
                   onClick={() => handleReportAction("HOLD")}
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#C85A32]/40 bg-[#C85A32]/10 px-4 text-sm font-semibold text-[#C85A32] hover:bg-[#C85A32]/20 disabled:opacity-50"
+                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-[#FFE4E6] px-4 text-sm font-semibold text-[#9F1239] transition hover:bg-[#FECDD3] disabled:opacity-50"
                 >
                   <AlertOctagon className="h-4 w-4" aria-hidden="true" />
                   <span>Hold</span>
                 </button>
               </div>
             </div>
-          </section>
+          </div>
 
-          {/* Agent Trace + Restock & Clarification */}
+          {/* Agent Activity Trace + Restock & Clarification Cards */}
           <div className="grid gap-6 lg:grid-cols-12">
-            <section
-              aria-labelledby="trace-heading"
-              className="rounded-2xl border border-[#E3DED4] bg-white p-5 lg:col-span-7"
-            >
+            <div className="rounded-[28px] bg-white p-6 shadow-[0_8px_28px_rgba(24,26,26,0.04)] lg:col-span-7">
               <div className="mb-4 flex items-center gap-2">
-                <Activity className="h-4 w-4 text-[#0F5257]" aria-hidden="true" />
-                <h2
-                  id="trace-heading"
-                  className="text-base font-bold text-[#14191F]"
-                >
-                  Jejak Eksekusi Agen AI (5 Tool Calls)
+                <Activity className="h-4 w-4 text-[#7C3AED]" aria-hidden="true" />
+                <h2 className="text-base font-bold text-[#181A1A]">
+                  Agent Activity Trace (5 Tool Calls)
                 </h2>
               </div>
-
-              <ol className="divide-y divide-[#EFECE4]">
+              <ol className="divide-y divide-[#ECEEF2]">
                 {traceSteps.map((step) => {
                   const badge =
                     step.status === "FLAGGED"
-                      ? "bg-rose-100 text-rose-800"
+                      ? "bg-[#FFE4E6] text-[#9F1239]"
                       : step.status === "WARNING"
-                        ? "bg-[#C85A32]/15 text-[#C85A32]"
-                        : "bg-[#1E7F5C]/15 text-[#1E7F5C]";
+                        ? "bg-[#FFC46D]/60 text-[#78350F]"
+                        : "bg-[#A1E688]/60 text-[#14532D]";
                   return (
                     <li
                       key={step.step}
                       className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
                     >
-                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F5F3EE] font-mono text-xs font-bold text-[#0F5257]">
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#F4F5F8] font-mono text-xs font-bold text-[#181A1A]">
                         {step.step}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <code className="font-mono text-xs font-semibold text-[#14191F]">
+                          <code className="font-mono text-xs font-bold text-[#181A1A]">
                             {step.toolName}
                           </code>
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-[11px] text-[#56606B] tabular-nums">
+                            <span className="font-mono text-[11px] text-[#5F666D] tabular-nums">
                               {step.durationMs} ms
                             </span>
                             <span
-                              className={`rounded px-2 py-0.5 text-[10px] font-bold ${badge}`}
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${badge}`}
                             >
                               {step.status}
                             </span>
                           </div>
                         </div>
-                        <p className="mt-1 text-xs text-[#56606B]">
+                        <p className="mt-1 text-xs text-[#5F666D]">
                           {step.summary}
                         </p>
                       </div>
@@ -1186,48 +1532,42 @@ function DashboardContent() {
                   );
                 })}
               </ol>
-            </section>
+            </div>
 
-            <div className="space-y-5 lg:col-span-5">
-              <section
-                aria-labelledby="restock-heading"
-                className="rounded-2xl border border-[#E3DED4] bg-white p-5"
-              >
+            <div className="space-y-6 lg:col-span-5">
+              <div className="rounded-[28px] bg-white p-6 shadow-[0_8px_28px_rgba(24,26,26,0.04)]">
                 <div className="mb-3 flex items-center gap-2">
                   <PackagePlus
-                    className="h-4 w-4 text-[#C85A32]"
+                    className="h-4 w-4 text-[#D97706]"
                     aria-hidden="true"
                   />
-                  <h2
-                    id="restock-heading"
-                    className="text-base font-bold text-[#14191F]"
-                  >
+                  <h2 className="text-base font-bold text-[#181A1A]">
                     Draf Pengiriman Restock
                   </h2>
                 </div>
-
                 {activeReport.restockOrders.length === 0 ? (
-                  <p className="text-xs text-[#56606B]">
-                    Semua stok pada laporan ini berada di atas batas aman cabang.
+                  <p className="text-xs text-[#5F666D]">
+                    Semua stok cabang pada laporan ini masih aman di atas batas
+                    minimum.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#EFECE4]">
+                  <div className="divide-y divide-[#ECEEF2]">
                     {activeReport.restockOrders.map((order) => (
                       <div
                         key={order.id}
                         className="py-3 text-xs first:pt-0 last:pb-0"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#14191F]">
+                          <span className="font-bold text-[#181A1A]">
                             {order.sku.name} ({order.sku.skuCode})
                           </span>
-                          <span className="font-mono text-[11px] text-[#56606B]">
+                          <span className="font-mono text-[11px] text-[#5F666D]">
                             Gudang: {order.sku.warehouseStock}
                           </span>
                         </div>
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                          <label className="flex items-center gap-2 text-[#56606B]">
-                            <span>Qty Kirim:</span>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 text-[#5F666D]">
+                            <span>Kirim:</span>
                             <input
                               type="number"
                               disabled={order.status === "APPROVED"}
@@ -1238,14 +1578,14 @@ function DashboardContent() {
                                   [order.id]: Number(e.target.value) || 0,
                                 }))
                               }
-                              className="min-h-[38px] w-16 rounded-md border border-[#E3DED4] bg-[#F9F8F5] px-2 text-center font-mono text-xs tabular-nums"
+                              className="min-h-[38px] w-16 rounded-lg border border-[#D8DCE3] bg-[#F7F8FA] px-2 text-center font-mono text-xs tabular-nums"
                             />
                           </label>
                           <button
                             type="button"
                             disabled={restockLoadingId === order.id}
                             onClick={() => handleApproveRestock(order)}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#C85A32] px-3.5 text-xs font-semibold text-white hover:bg-[#A64825] disabled:opacity-50"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#FFC46D] px-3.5 text-xs font-bold text-[#181A1A] hover:bg-[#F5B041] disabled:opacity-50"
                           >
                             {restockLoadingId === order.id ? (
                               <Loader2
@@ -1257,8 +1597,8 @@ function DashboardContent() {
                             )}
                             <span>
                               {order.status === "APPROVED"
-                                ? `Unduh ${order.suratJalanCode}`
-                                : "Setujui & Surat Jalan PDF"}
+                                ? `PDF (${order.suratJalanCode})`
+                                : "Setujui & Surat Jalan"}
                             </span>
                           </button>
                         </div>
@@ -1266,21 +1606,15 @@ function DashboardContent() {
                     ))}
                   </div>
                 )}
-              </section>
+              </div>
 
               {activeReport.clarificationDraft && (
-                <section
-                  aria-labelledby="clarification-heading"
-                  className="rounded-2xl border border-[#C85A32]/35 bg-white p-5"
-                >
+                <div className="rounded-[28px] bg-[#FFF1F2] p-6 shadow-[0_8px_28px_rgba(24,26,26,0.04)]">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h2
-                      id="clarification-heading"
-                      className="text-sm font-bold text-[#14191F]"
-                    >
-                      Draf Klarifikasi ke Cabang
+                    <h2 className="text-sm font-bold text-[#9F1239]">
+                      Draf Klarifikasi Cabang
                     </h2>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -1290,7 +1624,7 @@ function DashboardContent() {
                           setCopiedMsg(true);
                           setTimeout(() => setCopiedMsg(false), 2000);
                         }}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#14191F] hover:bg-[#E3DED4]"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#9F1239]"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{copiedMsg ? "Tersalin" : "Salin"}</span>
@@ -1302,21 +1636,21 @@ function DashboardContent() {
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#0F5257] px-3 text-xs font-semibold text-white hover:bg-[#0B3D41]"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#181A1A] px-3 text-xs font-semibold text-white"
                       >
                         <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>WhatsApp</span>
                       </a>
                     </div>
                   </div>
-                  <pre className="whitespace-pre-wrap rounded-xl bg-[#F5F3EE] p-3 font-sans text-xs leading-relaxed text-[#14191F]">
+                  <pre className="whitespace-pre-wrap rounded-2xl bg-white p-3.5 font-sans text-xs leading-relaxed text-[#181A1A]">
                     {activeReport.clarificationDraft}
                   </pre>
-                </section>
+                </div>
               )}
             </div>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
@@ -1327,8 +1661,8 @@ export default function HomePage() {
     <Suspense
       fallback={
         <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-[#0F5257]" aria-hidden="true" />
-          <p className="text-sm text-[#56606B]">Menyiapkan pusat verifikasi...</p>
+          <Loader2 className="h-7 w-7 animate-spin text-[#181A1A]" aria-hidden="true" />
+          <p className="text-sm text-[#5F666D]">Menyiapkan dashboard...</p>
         </div>
       }
     >

@@ -1,21 +1,18 @@
-# DESIGN.md — BranchLedger AI (Original System Identity)
+# DESIGN.md — BranchLedger AI (Spatial Studio Edition)
 
-## Identitas & Orisinalitas
-**Nusantara Modern Ledger**: sistem desain orisinal yang dirancang khusus untuk alur kerja **BranchLedger AI** (*Zero-Friction di Cabang, Enterprise-Grade di Pusat*). Terinspirasi dari buku kas folio fisik UMKM Indonesia yang terhubung langsung ke kendali stok & pembukuan digital pusat.
+## Direction (User-Supplied Visual Reference)
+Mengadaptasi estetika dashboard studio modern yang bersih, lapang, dan berpusat pada objek 3D/studio dengan kartu telemetri mengambang, switcher cabang horizontal, peta sebaran, dan tabel antrean status. Seluruh aset dan konten diadaptasi orisinal untuk operasional konsolidasi keuangan & stok UMKM multi-cabang (bukan replika logistik truk).
 
-## Palet Warna Orisinal
-- **Ground (Alabaster Buku Kas):** `#F5F3EE`
-- **Surface (Lembar Kerja):** `#FFFFFF`
-- **Border (Garis Pembukuan):** `#E3DED4`
-- **Tinta Utama:** `#14191F` | **Tinta Sekunder:** `#56606B`
-- **Warna Merek Utama (Deep Teal Ledger):** `#0F5257` (hover `#0B3D41`)
-- **Aksen Operasional (Terracotta Restock):** `#C85A32` (penanda stok kritis, restock, dan perhatian)
-- **Status Validasi:** Cocok `#1E7F5C`, Perlu Cek `#B45309`, Selisih/Anomali `#BE123C`
+## Palette
+- **Studio Canvas:** `#ECEEF2`
+- **Card Surface:** `#FFFFFF` (translucent frosted `bg-white/80 backdrop-blur-md` khusus pada kartu telemetri di atas hero stage)
+- **Primary Ink:** `#181A1A`
+- **Secondary Ink:** `#687076`
+- **Core Semantic Accents (terinspirasi palet referensi):**
+  - **Violet / Omzet & Progres:** `#AF6EFF` (deep `#7C3AED` untuk kontras teks AA)
+  - **Amber / Audit & Peringatan:** `#FFC46D` (deep `#B45309` untuk kontras teks AA)
+  - **Fresh Lime / Gudang & Sah:** `#A1E688` (deep `#15803D` untuk kontras teks AA)
 
-## Tipografi
-- **UI & Heading (`--font-sans`):** `Plus Jakarta Sans`
-- **Angka Rupiah, SKU & Tool Trace (`--font-mono`):** `IBM Plex Mono` (`tabular-nums`)
-
-## Arsitektur Layout Orisinal
-1. **Command Header + 4-Stage Paper-to-Ledger Pipeline:** Menampilkan status langsung aliran laporan cabang (`Foto Masuk` -> `Validasi AI & Cross-Check` -> `Verifikasi Pemilik` -> `Terkonsolidasi & Restock`).
-2. **Asymmetric Branch Rail (Kiri) + Verification Workspace (Kanan):** Panel cabang & peta jaringan Jawa Tengah/DIY di sisi kiri terhubung langsung dengan antrean laporan dan meja **Side-by-Side Verification (HITL)** di sisi kanan.
+## Typography
+- **Display & UI Sans:** `Plus Jakarta Sans` (bersih, geometris, dekat dengan rasa SF UI Display untuk bahasa Indonesia)
+- **Numbers & Codes:** `IBM Plex Mono` dengan `tabular-nums` untuk nominal Rupiah, kode cabang, dan metrik stok

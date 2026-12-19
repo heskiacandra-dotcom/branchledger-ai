@@ -1,19 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --bg-ground: #f5f3ee;
+  --bg-studio: #eceef2;
   --bg-surface: #ffffff;
-  --border-subtle: #e3ded4;
-  --ink-primary: #14191f;
-  --ink-secondary: #56606b;
-  --brand-teal: #0f5257;
-  --brand-teal-hover: #0b3d41;
-  --accent-terracotta: #c85a32;
-  --status-sage: #1e7f5c;
+  --border-subtle: #e3e6ec;
+  --ink-primary: #181a1a;
+  --ink-secondary: #5f666d;
+  --accent-violet: #af6eff;
+  --accent-amber: #ffc46d;
+  --accent-lime: #a1e688;
 }
 
 @theme inline {
-  --color-background: var(--bg-ground);
+  --color-background: var(--bg-studio);
   --color-foreground: var(--ink-primary);
   --font-sans: var(--font-plus-jakarta);
   --font-display: var(--font-plus-jakarta);
@@ -21,9 +20,13 @@
 }
 
 @layer base {
-  html,
+  html {
+    background-color: var(--bg-studio);
+    color: var(--ink-primary);
+  }
+
   body {
-    background-color: var(--bg-ground);
+    background-color: var(--bg-studio);
     color: var(--ink-primary);
     font-family: var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
   }
@@ -45,7 +48,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--brand-teal);
+    outline: 2px solid #7c3aed;
     outline-offset: 2px;
   }
 }
