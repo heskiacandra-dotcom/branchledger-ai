@@ -3,7 +3,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileSpreadsheet, Menu, ShieldCheck, UploadCloud, X } from "lucide-react";
+import {
+  BookOpen,
+  Boxes,
+  FileSpreadsheet,
+  Menu,
+  ShieldCheck,
+  UploadCloud,
+  X,
+} from "lucide-react";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -18,8 +26,10 @@ export function Navbar() {
   }, []);
 
   const navItems = [
-    { href: "/", label: "Verifikasi Pusat", icon: ShieldCheck },
+    { href: "/", label: "Verifikasi", icon: ShieldCheck },
     { href: "/branch", label: "Portal Cabang", icon: UploadCloud },
+    { href: "/ledger", label: "Buku Besar & Stok", icon: BookOpen },
+    { href: "/master", label: "Master & Gudang", icon: Boxes },
   ];
 
   return (
@@ -46,7 +56,7 @@ export function Navbar() {
         </Link>
 
         {/* Desktop navigation */}
-        <nav aria-label="Navigasi utama" className="hidden items-center gap-2 md:flex">
+        <nav aria-label="Navigasi utama" className="hidden items-center gap-1.5 lg:flex">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -55,7 +65,7 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition ${
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-semibold transition ${
                   active
                     ? "bg-[#164E3B]/10 text-[#164E3B] ring-1 ring-inset ring-[#164E3B]/25"
                     : "text-[#52574F] hover:bg-[#F6F4EF] hover:text-[#1A1D1A]"
@@ -67,14 +77,14 @@ export function Navbar() {
             );
           })}
 
-          <div className="mx-1 h-6 w-px bg-[#E5E0D5]" aria-hidden="true" />
+          <div className="mx-1.5 h-6 w-px bg-[#E5E0D5]" aria-hidden="true" />
 
           <a
             href="/api/export/excel"
             className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#164E3B] px-4 text-sm font-semibold text-white transition hover:bg-[#113D2E]"
           >
             <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-            <span>Export Master .xlsx</span>
+            <span>Export .xlsx</span>
           </a>
         </nav>
 
@@ -85,7 +95,7 @@ export function Navbar() {
           aria-controls="mobile-nav"
           aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
           onClick={() => setMobileOpen((o) => !o)}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#E5E0D5] text-[#1A1D1A] transition hover:bg-[#F6F4EF] md:hidden"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#E5E0D5] text-[#1A1D1A] transition hover:bg-[#F6F4EF] lg:hidden"
         >
           {mobileOpen ? (
             <X className="h-5 w-5" aria-hidden="true" />
@@ -100,7 +110,7 @@ export function Navbar() {
         <nav
           id="mobile-nav"
           aria-label="Navigasi seluler"
-          className="border-t border-[#E5E0D5] bg-white px-4 py-3 md:hidden"
+          className="border-t border-[#E5E0D5] bg-white px-4 py-3 lg:hidden"
         >
           <div className="flex flex-col gap-2">
             {navItems.map((item) => {

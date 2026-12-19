@@ -23,6 +23,7 @@ export interface AgentTraceStep {
 
 export interface AnalyzeReportInput {
   branchId: string;
+  reportDate?: string;
   imageUrl: string;
   imageBase64?: string;
   mimeType?: string;
@@ -286,10 +287,17 @@ export async function runBranchReportAgent(input: AnalyzeReportInput) {
   const discrepancyAmount =
     Math.abs(cashResult.stockCashDiff) + Math.abs(cashResult.cashMathDiff);
 
+  const parsedReportDate = input.reportDate
+    ? new Date(`${input.reportDate}T00:00:00`)
+    : new Date();
+  const safeReportDate = Number.isNaN(parsedReportDate.getTime())
+    ? new Date()
+    : parsedReportDate;
+
   const report = await prisma.dailyReport.create({
     data: {
       branchId: branch.id,
-      reportDate: new Date(),
+      reportDate: safeReportDate,
       imageUrl: input.imageUrl,
       status: "PENDING_REVIEW",
       aiTraceJson: JSON.stringify(trace),

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Camera,
   FileSearch,
   Loader2,
   RefreshCw,
@@ -22,10 +23,12 @@ interface BranchOption {
 export default function BranchPortalPage() {
   const router = useRouter();
   const [branches, setBranches] = useState<BranchOption[]>([]);
+  const [geminiConfigured, setGeminiConfigured] = useState(false);
   const [loadingBranches, setLoadingBranches] = useState(true);
   const [branchLoadError, setBranchLoadError] = useState("");
 
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
+  const [reportDate, setReportDate] = useState<string>("");
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [imageBase64, setImageBase64] = useState<string>("");
   const [mimeType, setMimeType] = useState<string>("");
@@ -42,6 +45,7 @@ export default function BranchPortalPage() {
       const res = await fetch("/api/dashboard");
       if (!res.ok) throw new Error("Gagal mengambil daftar cabang dari server.");
       const data = await res.json();
+      setGeminiConfigured(Boolean(data.geminiConfigured));
       if (data.branches?.length) {
         setBranches(data.branches);
         setSelectedBranchId((prev) => prev || data.branches[0].id);
@@ -56,6 +60,7 @@ export default function BranchPortalPage() {
   }, []);
 
   useEffect(() => {
+    setReportDate(new Date().toISOString().slice(0, 10));
     loadBranches();
   }, [loadBranches]);
 
@@ -97,6 +102,7 @@ export default function BranchPortalPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           branchId: targetBranch,
+          reportDate,
           imageUrl: preset.imageUrl,
           sampleKey: key,
         }),
@@ -128,6 +134,7 @@ export default function BranchPortalPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           branchId: selectedBranchId,
+          reportDate,
           imageUrl: previewUrl,
           imageBase64: imageBase64 || undefined,
           mimeType: mimeType || undefined,
@@ -208,58 +215,110 @@ export default function BranchPortalPage() {
           </p>
 
           <form onSubmit={handleCustomSubmit} className="mt-5 space-y-5">
-            <div>
-              <label
-                htmlFor="branch-select"
-                className="block text-sm font-semibold text-[#1A1D1A]"
-              >
-                Cabang Pengirim
-              </label>
-              <select
-                id="branch-select"
-                disabled={loadingBranches || branches.length === 0}
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#D5CFC2] bg-[#FCFBF8] px-3.5 text-sm text-[#1A1D1A] transition hover:border-[#164E3B]"
-              >
-                {loadingBranches ? (
-                  <option value="">Memuat daftar cabang...</option>
-                ) : (
-                  branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.code}), Kepala Cabang: {b.managerName}
-                    </option>
-                  ))
-                )}
-              </select>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="branch-select"
+                  className="block text-sm font-semibold text-[#1A1D1A]"
+                >
+                  Cabang Pengirim
+                </label>
+                <select
+                  id="branch-select"
+                  disabled={loadingBranches || branches.length === 0}
+                  value={selectedBranchId}
+                  onChange={(e) => setSelectedBranchId(e.target.value)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#D5CFC2] bg-[#FCFBF8] px-3.5 text-sm text-[#1A1D1A] transition hover:border-[#164E3B]"
+                >
+                  {loadingBranches ? (
+                    <option value="">Memuat daftar cabang...</option>
+                  ) : (
+                    branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({b.code})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="report-date"
+                  className="block text-sm font-semibold text-[#1A1D1A]"
+                >
+                  Tanggal Laporan
+                </label>
+                <input
+                  id="report-date"
+                  type="date"
+                  value={reportDate}
+                  onChange={(e) => setReportDate(e.target.value)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#D5CFC2] bg-[#FCFBF8] px-3.5 font-mono text-sm text-[#1A1D1A]"
+                />
+              </div>
             </div>
 
             <div>
-              <span className="block text-sm font-semibold text-[#1A1D1A]">
-                Lembar Foto Tulisan Tangan
-              </span>
-              <label
-                htmlFor="report-photo-input"
-                className="mt-1.5 flex min-h-[140px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D5CFC2] bg-[#FAF8F4] px-4 py-6 text-center transition hover:border-[#164E3B] hover:bg-[#164E3B]/5"
-              >
-                <UploadCloud
-                  className="h-7 w-7 text-[#164E3B]"
-                  aria-hidden="true"
-                />
-                <span className="mt-2 text-sm font-semibold text-[#1A1D1A]">
-                  Pilih foto dari galeri atau kamera
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="block text-sm font-semibold text-[#1A1D1A]">
+                  Lembar Foto Tulisan Tangan
                 </span>
-                <span className="mt-1 text-xs text-[#52574F]">
-                  Memerlukan GEMINI_API_KEY di .env untuk foto custom
+                <span
+                  className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                    geminiConfigured
+                      ? "bg-[#DCFCE7] text-[#166534]"
+                      : "bg-[#FEF3C7] text-[#92400E]"
+                  }`}
+                >
+                  {geminiConfigured
+                    ? "Gemini Vision OCR Aktif"
+                    : "Isi GEMINI_API_KEY di .env untuk foto asli"}
                 </span>
-                <input
-                  id="report-photo-input"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleFileChange}
-                  className="sr-only"
-                />
-              </label>
+              </div>
+
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <label
+                  htmlFor="report-camera-input"
+                  className="flex min-h-[120px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#164E3B]/40 bg-[#FAF8F4] px-4 py-5 text-center transition hover:border-[#164E3B] hover:bg-[#164E3B]/5"
+                >
+                  <Camera
+                    className="h-6 w-6 text-[#164E3B]"
+                    aria-hidden="true"
+                  />
+                  <span className="mt-2 text-xs font-semibold text-[#1A1D1A]">
+                    Ambil Foto Langsung (Kamera)
+                  </span>
+                  <input
+                    id="report-camera-input"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleFileChange}
+                    className="sr-only"
+                  />
+                </label>
+
+                <label
+                  htmlFor="report-photo-input"
+                  className="flex min-h-[120px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D5CFC2] bg-[#FAF8F4] px-4 py-5 text-center transition hover:border-[#164E3B] hover:bg-[#164E3B]/5"
+                >
+                  <UploadCloud
+                    className="h-6 w-6 text-[#52574F]"
+                    aria-hidden="true"
+                  />
+                  <span className="mt-2 text-xs font-semibold text-[#1A1D1A]">
+                    Pilih File dari Galeri / PC
+                  </span>
+                  <input
+                    id="report-photo-input"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleFileChange}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
             </div>
 
             {previewUrl && (

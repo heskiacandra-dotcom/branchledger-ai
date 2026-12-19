@@ -18,7 +18,7 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const body = (await req.json()) as {
-      action: "APPROVE" | "HOLD";
+      action: "SAVE_DRAFT" | "APPROVE" | "HOLD";
       editedItems?: EditedStockInput[];
       editedCash?: {
         cashOpening: number;
@@ -192,11 +192,24 @@ export async function PATCH(
           });
         }
       });
-    } else {
+    } else if (body.action === "HOLD") {
       await prisma.dailyReport.update({
         where: { id: report.id },
         data: {
           status: "HELD",
+          cashOpening,
+          cashIn,
+          cashOut,
+          cashDeposit,
+          expectedDeposit: cashResult.expectedDeposit,
+          totalExpectedSales,
+          discrepancyAmount,
+        },
+      });
+    } else {
+      await prisma.dailyReport.update({
+        where: { id: report.id },
+        data: {
           cashOpening,
           cashIn,
           cashOut,
@@ -222,6 +235,25 @@ export async function PATCH(
     console.error("PATCH /api/reports/[id]/action error:", error);
     return NextResponse.json(
       { error: "Gagal memproses aksi laporan" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    await prisma.cashLedger.deleteMany({ where: { reportId: id } });
+    await prisma.restockOrder.deleteMany({ where: { reportId: id } });
+    await prisma.dailyReport.delete({ where: { id } });
+    return NextResponse.json({ deleted: true });
+  } catch (error) {
+    console.error("DELETE /api/reports/[id]/action error:", error);
+    return NextResponse.json(
+      { error: "Gagal menghapus laporan" },
       { status: 500 }
     );
   }

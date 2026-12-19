@@ -47,6 +47,7 @@ export async function GET() {
     });
 
     return NextResponse.json({
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       branches,
       masterSkus: masterSkus.map((s) => ({
         ...s,

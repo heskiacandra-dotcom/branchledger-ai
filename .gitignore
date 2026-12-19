@@ -38,6 +38,10 @@ yarn-error.log*
 prisma/*.db
 prisma/*.db-journal
 
+# uploaded branch photos
+public/uploads/*
+!public/uploads/.gitkeep
+
 # vercel
 .vercel
 
