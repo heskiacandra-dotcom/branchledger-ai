@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { downloadSuratJalanPdf } from "@/lib/pdf";
 import type { AgentTraceStep } from "@/lib/ai/agent";
+import { AgentCommandPanel } from "@/components/AgentCommandPanel";
 
 interface MasterSku {
   id: string;
@@ -887,6 +888,9 @@ function DashboardContent() {
           </button>
         </div>
       )}
+
+      {/* ==================== AUTONOMOUS AGENT PLANNER (REASONING & HITL) ==================== */}
+      <AgentCommandPanel onActionApproved={fetchDashboard} />
 
       {/* ==================== BOTTOM 2-COLUMN SPLIT (MAP + REPORTS TABLE) ==================== */}
       <div className="grid gap-6 lg:grid-cols-12">
