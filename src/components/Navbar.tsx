@@ -7,8 +7,8 @@ import {
   BookOpen,
   Boxes,
   FileSpreadsheet,
+  LayoutGrid,
   Menu,
-  ShieldCheck,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -26,37 +26,36 @@ export function Navbar() {
   }, []);
 
   const navItems = [
-    { href: "/", label: "Verifikasi", icon: ShieldCheck },
+    { href: "/", label: "Dashboard", icon: LayoutGrid },
     { href: "/branch", label: "Portal Cabang", icon: UploadCloud },
-    { href: "/ledger", label: "Buku Besar & Stok", icon: BookOpen },
+    { href: "/ledger", label: "Buku Besar", icon: BookOpen },
     { href: "/master", label: "Master & Gudang", icon: Boxes },
   ];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E5E0D5] bg-white">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-[#E2E5EB]/80 bg-[#ECEEF2]/90 backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        {/* Left: Minimalist Geometric Brand */}
         <Link
           href="/"
-          className="flex min-h-[44px] items-center gap-3 rounded-lg pr-2"
+          className="flex min-h-[44px] items-center gap-2.5 rounded-xl pr-2"
         >
-          <div
+          <span
             aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#164E3B] font-display text-base font-bold tracking-tight text-[#F6F4EF]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border-[2.5px] border-[#181A1A] bg-white text-xs font-extrabold text-[#181A1A]"
           >
-            BL
-          </div>
-          <div>
-            <span className="block font-display text-lg font-semibold leading-tight tracking-tight text-[#1A1D1A]">
-              BranchLedger AI
-            </span>
-            <span className="block text-xs text-[#52574F]">
-              Pembukuan Pusat &amp; Stok Multi-Cabang
-            </span>
-          </div>
+            B
+          </span>
+          <span className="text-lg font-bold tracking-tight text-[#181A1A]">
+            BranchLedger<span className="text-[#7C3AED]">.</span>
+          </span>
         </Link>
 
-        {/* Desktop navigation */}
-        <nav aria-label="Navigasi utama" className="hidden items-center gap-1.5 lg:flex">
+        {/* Center: Floating Segmented Pill Navigation (Reference-inspired) */}
+        <nav
+          aria-label="Navigasi utama"
+          className="hidden items-center gap-1 rounded-2xl bg-white/75 p-1.5 shadow-[0_2px_12px_rgba(24,26,26,0.04)] ring-1 ring-[#E2E5EB] lg:flex"
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -65,10 +64,10 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-semibold transition ${
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
                   active
-                    ? "bg-[#164E3B]/10 text-[#164E3B] ring-1 ring-inset ring-[#164E3B]/25"
-                    : "text-[#52574F] hover:bg-[#F6F4EF] hover:text-[#1A1D1A]"
+                    ? "bg-[#181A1A] text-white shadow-sm"
+                    : "text-[#646970] hover:bg-white hover:text-[#181A1A]"
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
@@ -76,26 +75,44 @@ export function Navbar() {
               </Link>
             );
           })}
+        </nav>
 
-          <div className="mx-1.5 h-6 w-px bg-[#E5E0D5]" aria-hidden="true" />
-
+        {/* Right: Action & Owner Profile Chip */}
+        <div className="hidden items-center gap-2.5 lg:flex">
           <a
             href="/api/export/excel"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#164E3B] px-4 text-sm font-semibold text-white transition hover:bg-[#113D2E]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-xs font-semibold text-[#181A1A] shadow-[0_2px_10px_rgba(24,26,26,0.04)] ring-1 ring-[#E2E5EB] transition hover:bg-[#181A1A] hover:text-white"
           >
             <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
             <span>Export .xlsx</span>
           </a>
-        </nav>
 
-        {/* Mobile menu button */}
+          <div className="flex min-h-[44px] items-center gap-2.5 rounded-xl bg-white/80 px-3 py-1.5 ring-1 ring-[#E2E5EB]">
+            <div
+              aria-hidden="true"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#AF6EFF]/25 text-xs font-bold text-[#6D28D9]"
+            >
+              OW
+            </div>
+            <div className="leading-tight">
+              <span className="block text-xs font-bold text-[#181A1A]">
+                Pemilik Pusat
+              </span>
+              <span className="block text-[10px] text-[#646970]">
+                Admin UMKM
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile menu toggle */}
         <button
           type="button"
           aria-expanded={mobileOpen}
           aria-controls="mobile-nav"
           aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
           onClick={() => setMobileOpen((o) => !o)}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#E5E0D5] text-[#1A1D1A] transition hover:bg-[#F6F4EF] lg:hidden"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-white text-[#181A1A] ring-1 ring-[#E2E5EB] lg:hidden"
         >
           {mobileOpen ? (
             <X className="h-5 w-5" aria-hidden="true" />
@@ -110,9 +127,9 @@ export function Navbar() {
         <nav
           id="mobile-nav"
           aria-label="Navigasi seluler"
-          className="border-t border-[#E5E0D5] bg-white px-4 py-3 lg:hidden"
+          className="border-t border-[#E2E5EB] bg-white px-4 py-3 lg:hidden"
         >
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
@@ -122,10 +139,10 @@ export function Navbar() {
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-h-[44px] items-center gap-2.5 rounded-lg px-3.5 text-sm font-semibold ${
+                  className={`flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-sm font-semibold ${
                     active
-                      ? "bg-[#164E3B]/10 text-[#164E3B]"
-                      : "text-[#1A1D1A] hover:bg-[#F6F4EF]"
+                      ? "bg-[#181A1A] text-white"
+                      : "text-[#181A1A] hover:bg-[#ECEEF2]"
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
@@ -136,7 +153,7 @@ export function Navbar() {
             <a
               href="/api/export/excel"
               onClick={() => setMobileOpen(false)}
-              className="mt-1 flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#164E3B] px-4 text-sm font-semibold text-white hover:bg-[#113D2E]"
+              className="mt-1 flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#6D28D9] px-4 text-sm font-semibold text-white"
             >
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
               <span>Export Master Excel (.xlsx)</span>
