@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="620" viewBox="0 0 800 620">
+  <rect width="800" height="620" fill="#fffdf7"/>
+  <g stroke="#dbeafe" stroke-width="1.5">
+    <line x1="0" y1="70" x2="800" y2="70"/>
+    <line x1="0" y1="110" x2="800" y2="110"/>
+    <line x1="0" y1="150" x2="800" y2="150"/>
+    <line x1="0" y1="190" x2="800" y2="190"/>
+    <line x1="0" y1="230" x2="800" y2="230"/>
+    <line x1="0" y1="270" x2="800" y2="270"/>
+    <line x1="0" y1="310" x2="800" y2="310"/>
+    <line x1="0" y1="350" x2="800" y2="350"/>
+    <line x1="0" y1="390" x2="800" y2="390"/>
+    <line x1="0" y1="430" x2="800" y2="430"/>
+    <line x1="0" y1="470" x2="800" y2="470"/>
+    <line x1="0" y1="510" x2="800" y2="510"/>
+    <line x1="0" y1="550" x2="800" y2="550"/>
+    <line x1="0" y1="590" x2="800" y2="590"/>
+  </g>
+  <line x1="65" y1="0" x2="65" y2="620" stroke="#fca5a5" stroke-width="2"/>
+
+  <g font-family="'Segoe Print', 'Comic Sans MS', cursive" fill="#1e3a8a">
+    <text x="85" y="55" font-size="22" font-weight="bold">LAPORAN HARIAN - CABANG SOLO</text>
+    <text x="580" y="55" font-size="16">Tgl: Hari Ini</text>
+
+    <text x="85" y="102" font-size="16" font-weight="bold">Nama Barang</text>
+    <text x="330" y="102" font-size="16" font-weight="bold">Awal</text>
+    <text x="420" y="102" font-size="16" font-weight="bold">Masuk</text>
+    <text x="520" y="102" font-size="16" font-weight="bold">Terjual</text>
+    <text x="640" y="102" font-size="16" font-weight="bold">Sisa</text>
+    <line x1="80" y1="112" x2="740" y2="112" stroke="#1e3a8a" stroke-width="1.5"/>
+
+    <text x="85" y="142" font-size="18">1. Brs Prem 5</text>
+    <text x="340" y="142" font-size="18">20</text>
+    <text x="435" y="142" font-size="18">0</text>
+    <text x="540" y="142" font-size="18">8</text>
+    <text x="648" y="142" font-size="18">12</text>
+
+    <text x="85" y="182" font-size="18">2. MG 2L</text>
+    <text x="340" y="182" font-size="18">30</text>
+    <text x="435" y="182" font-size="18">0</text>
+    <text x="535" y="182" font-size="18">20</text>
+    <text x="648" y="182" font-size="18">12</text>
+
+    <text x="85" y="222" font-size="18">3. GP 1kg</text>
+    <text x="340" y="222" font-size="18">30</text>
+    <text x="435" y="222" font-size="18">0</text>
+    <text x="535" y="222" font-size="18">10</text>
+    <text x="648" y="222" font-size="18">20</text>
+
+    <text x="85" y="262" font-size="18">4. Kopi 200g</text>
+    <text x="340" y="262" font-size="18">20</text>
+    <text x="435" y="262" font-size="18">0</text>
+    <text x="540" y="262" font-size="18">6</text>
+    <text x="648" y="262" font-size="18">14</text>
+
+    <text x="85" y="380" font-size="19" font-weight="bold">CATATAN KAS HARIAN:</text>
+    <text x="85" y="422" font-size="18">Kas Awal               : Rp 500.000</text>
+    <text x="85" y="462" font-size="18">Pemasukan Penjualan    : Rp 1.506.000</text>
+    <text x="85" y="502" font-size="18">Pengeluaran (Es batu &amp; galon) : Rp 20.000</text>
+    <text x="85" y="545" font-size="20" font-weight="bold">Uang Setoran Akhir     : Rp 1.966.000</text>
+    <text x="520" y="582" font-size="15">Ttd, Siti (Kepala Cabang)</text>
+  </g>
+</svg>

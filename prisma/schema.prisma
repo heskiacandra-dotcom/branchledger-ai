@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Branch {
+  id          String            @id @default(cuid())
+  code        String            @unique
+  name        String
+  location    String
+  managerName String
+  phone       String
+  createdAt   DateTime          @default(now())
+  reports     DailyReport[]
+  inventory   BranchInventory[]
+  cashLedgers CashLedger[]
+  restocks    RestockOrder[]
+}
+
+model MasterSku {
+  id             String            @id @default(cuid())
+  skuCode        String            @unique
+  name           String
+  aliasesJson    String            // JSON array of string aliases
+  sellPrice      Int               // Rupiah
+  costPrice      Int               // Rupiah
+  minBranchStock Int
+  warehouseStock Int
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  reportItems    ReportStockItem[]
+  branchStocks   BranchInventory[]
+  restocks       RestockOrder[]
+}
+
+model DailyReport {
+  id                 String            @id @default(cuid())
+  branchId           String
+  branch             Branch            @relation(fields: [branchId], references: [id])
+  reportDate         DateTime
+  imageUrl           String
+  status             String            @default("PENDING_REVIEW") // PENDING_REVIEW | APPROVED | HELD
+  aiTraceJson        String            // JSON array of agent tool call trace steps
+  cashOpening        Int
+  cashIn             Int
+  cashOut            Int
+  cashDeposit        Int
+  expectedDeposit    Int
+  totalExpectedSales Int
+  discrepancyAmount  Int
+  clarificationDraft String?
+  expenseNotes       String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  stockItems         ReportStockItem[]
+  cashLedgers        CashLedger[]
+  restockOrders      RestockOrder[]
+}
+
+model ReportStockItem {
+  id              String      @id @default(cuid())
+  reportId        String
+  report          DailyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  rawName         String
+  matchedSkuId    String?
+  matchedSku      MasterSku?  @relation(fields: [matchedSkuId], references: [id])
+  confidenceScore Float
+  flagColor       String      // GREEN | YELLOW | RED
+  stockStart      Int
+  stockIn         Int
+  stockSold       Int
+  stockEnd        Int
+  issuesJson      String      // JSON array of issue strings
+  notes           String?
+}
+
+model BranchInventory {
+  id           String    @id @default(cuid())
+  branchId     String
+  branch       Branch    @relation(fields: [branchId], references: [id])
+  skuId        String
+  sku          MasterSku @relation(fields: [skuId], references: [id])
+  currentStock Int
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([branchId, skuId])
+}
+
+model CashLedger {
+  id          String       @id @default(cuid())
+  branchId    String
+  branch      Branch       @relation(fields: [branchId], references: [id])
+  reportId    String?
+  report      DailyReport? @relation(fields: [reportId], references: [id])
+  date        DateTime
+  type        String       // SALE | EXPENSE | DEPOSIT
+  amount      Int
+  description String
+  createdAt   DateTime     @default(now())
+}
+
+model RestockOrder {
+  id             String       @id @default(cuid())
+  branchId       String
+  branch         Branch       @relation(fields: [branchId], references: [id])
+  reportId       String?
+  report         DailyReport? @relation(fields: [reportId], references: [id])
+  skuId          String
+  sku            MasterSku    @relation(fields: [skuId], references: [id])
+  qty            Int
+  status         String       @default("DRAFT") // DRAFT | APPROVED
+  suratJalanCode String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
