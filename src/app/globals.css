@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg-ground: #eceef2;
+  --bg-ground: #f5f3ee;
   --bg-surface: #ffffff;
-  --border-subtle: #e2e5eb;
-  --ink-primary: #181a1a;
-  --ink-secondary: #646970;
-  --accent-violet: #af6eff;
-  --accent-violet-deep: #6d28d9;
-  --accent-amber: #ffc46d;
-  --accent-mint: #a1e688;
+  --border-subtle: #e3ded4;
+  --ink-primary: #14191f;
+  --ink-secondary: #56606b;
+  --brand-teal: #0f5257;
+  --brand-teal-hover: #0b3d41;
+  --accent-terracotta: #c85a32;
+  --status-sage: #1e7f5c;
 }
 
 @theme inline {
@@ -45,7 +45,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-violet-deep);
+    outline: 2px solid var(--brand-teal);
     outline-offset: 2px;
   }
 }
